@@ -1,0 +1,137 @@
+CLAWDMETER XUANFANG — Manual de Comandos
+=========================================
+
+Monitor de uso do Claude para display XuanFang/Turing Smart Screen 3.5" USB.
+
+
+REQUISITOS
+----------
+- Python 3.10+
+- Display XuanFang 3.5" Type-C conectado via USB
+- Claude Code com login ativo (token OAuth em ~/.claude/.credentials.json)
+
+
+INSTALACAO
+----------
+    pip install -r requirements.txt
+
+
+EXECUCAO
+--------
+Antes de executar, feche o Turing Smart Screen Monitor (ele trava a porta COM).
+
+Modo console (terminal):
+    python main.py                                  # padrao: COM3, brilho 80%
+    python main.py --port COM4                      # outra porta serial
+    python main.py --brightness 50                  # brilho 0-100
+    python main.py --poll-interval 30               # poll API a cada 30s
+    python main.py --port COM3 --brightness 60 --poll-interval 120
+
+Modo GUI (janela + bandeja do sistema):
+    python main.py --gui                            # abre janela com tray icon
+    python main.py --gui --port COM4                # GUI com porta diferente
+
+Executavel Windows (.exe):
+    Clawdmeter.exe                                  # dois cliques, sem console
+    Clawdmeter.exe --port COM4 --brightness 50      # via atalho com argumentos
+
+
+MODO GUI / EXECUTAVEL
+---------------------
+- A janela mostra o estado atual (tela, rotacao, display, poll, uso).
+- Os atalhos de teclado funcionam quando a janela esta em foco.
+- Fechar a janela (X) minimiza para a bandeja do sistema (system tray).
+- O display continua sendo atualizado com a janela minimizada.
+- Clique duplo no icone da bandeja restaura a janela.
+- "Quit" no menu da bandeja (botao direito) encerra o app.
+- Logs salvos em: %USERPROFILE%\.clawdmeter\clawdmeter.log
+
+
+BUILD DO EXECUTAVEL
+-------------------
+    pip install -r requirements.txt
+    python make_ico.py
+    pyinstaller clawdmeter.spec --noconfirm
+
+O executavel sera gerado em: dist\Clawdmeter.exe
+
+
+ATALHOS DE TECLADO (durante execucao)
+-------------------------------------
+    Espaco / Enter    Alterna entre splash (animacoes) e ultima tela
+    Tab               Cicla entre telas Usage e Status
+    R                 Gira display 90 graus (0 -> 90 -> 180 -> 270 -> 0)
+    N                 Proxima animacao (apenas na tela splash)
+    Q / Ctrl+C        Encerra o programa
+
+
+TELAS
+-----
+1. USAGE     Barras de uso sessao (Current) e semanal (Weekly) com
+             porcentagem, barra de progresso colorida e countdown de reset.
+             Spinner animado com verbos aleatorios na parte inferior.
+
+2. SPLASH    Animacoes pixel-art 20x20 do Clawd. Muda automaticamente
+             a cada 5 segundos. O grupo de animacao depende da taxa de
+             uso: idle, normal, active, heavy. Sao 13 animacoes no total
+             distribuidas em 4 grupos. Tecla N forca a proxima sem esperar.
+
+3. STATUS    Informacoes de conexao: estado do display, porta COM,
+             horario do ultimo poll, porcentagens de uso.
+
+
+CORES DAS BARRAS
+----------------
+    Verde     < 50%
+    Amarelo   50-79%
+    Vermelho  >= 80%
+
+
+IDENTIFICAR A PORTA COM
+------------------------
+1. Abra o Gerenciador de Dispositivos (devmgmt.msc)
+2. Expanda "Portas (COM e LPT)"
+3. Procure "Dispositivo Serial USB (COMx)"
+4. Use o numero COMx no parametro --port
+
+
+SOLUCAO DE PROBLEMAS
+--------------------
+"Display did not respond to HELLO"
+    -> Feche o Turing Smart Screen Monitor e tente novamente.
+    -> Verifique se a porta COM esta correta.
+    -> Desconecte e reconecte o cabo USB.
+
+"No Claude Code token found"
+    -> Certifique-se de que o Claude Code esta logado.
+    -> O arquivo ~/.claude/.credentials.json deve existir.
+
+"API poll failed"
+    -> Verifique sua conexao com a internet.
+    -> O token pode ter expirado; reabra o Claude Code para renovar.
+
+Display nao mostra nada
+    -> O protocolo padrao e RevB. Se seu modelo usar RevA ou RevC,
+       informe para ajustar o driver.
+
+Dados de Weekly iguais ao Session
+    -> Planos enterprise retornam apenas "overage" da API.
+       Quando o header 7d nao esta disponivel, o app espelha o valor
+       de sessao. Nao e um bug.
+
+
+ESTRUTURA DOS ARQUIVOS
+----------------------
+    main.py            Ponto de entrada (console e GUI)
+    gui.py             Janela tkinter + system tray (pystray)
+    display.py         Driver serial Turing Smart Screen
+    renderer.py        Renderizacao Pillow (3 telas)
+    api_poller.py      Leitura do token e polling da API Anthropic
+    animations.py      Engine de animacoes pixel-art
+    usage_rate.py      Tracker de taxa de uso
+    theme.py           Cores, fontes e constantes de layout
+    make_ico.py        Gera clawdmeter.ico a partir do logo
+    clawdmeter.spec    Configuracao do PyInstaller
+    requirements.txt   Dependencias Python
+    assets/            Fontes, logo e icone
+    tools/             Dados das animacoes pixel-art (JSONs)

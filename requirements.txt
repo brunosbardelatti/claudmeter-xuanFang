@@ -1,0 +1,6 @@
+pillow>=10.0
+httpx>=0.24
+pyserial>=3.5
+numpy>=1.24
+pystray>=0.19
+pyinstaller>=6.0
