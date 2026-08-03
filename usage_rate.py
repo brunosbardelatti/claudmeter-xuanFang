@@ -30,6 +30,18 @@ class UsageRateTracker:
             self._ring[self._head] = (now, session_pct)
             self._head = (self._head + 1) % RING_SIZE
 
+    def sparkline(self) -> list[float]:
+        """Return up to RING_SIZE pct values in chronological order for sparkline rendering."""
+        if len(self._ring) < 2:
+            return []
+        ordered = []
+        n = len(self._ring)
+        start = (self._head + RING_SIZE - n) % max(n, 1)
+        for i in range(n):
+            _, pct = self._ring[(start + i) % n]
+            ordered.append(pct)
+        return ordered
+
     def group(self) -> int:
         if len(self._ring) < 2:
             return 0

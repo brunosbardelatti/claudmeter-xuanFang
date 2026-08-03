@@ -16,8 +16,9 @@ import time
 import theme
 from animations import AnimationEngine
 from api_poller import UsageData, poll_usage, read_token
-from display import TuringDisplay
+from display import TuringDisplay, auto_detect_display, list_serial_ports
 from renderer import Renderer
+from session_monitor import SessionMonitor
 from usage_rate import UsageRateTracker
 
 logging.basicConfig(
@@ -27,10 +28,11 @@ logging.basicConfig(
 )
 log = logging.getLogger("clawdmeter")
 
-SCREEN_SPLASH = 0
-SCREEN_USAGE = 1
-SCREEN_STATUS = 2
-SCREEN_COUNT = 3
+SCREEN_SPLASH  = 0
+SCREEN_USAGE   = 1
+SCREEN_STATUS  = 2
+SCREEN_SESSION = 3
+SCREEN_COUNT   = 4
 
 
 class AppState:
@@ -70,12 +72,12 @@ class AppState:
         self.force_full_redraw = True
 
     def cycle_screen(self) -> None:
+        non_splash = [SCREEN_USAGE, SCREEN_STATUS, SCREEN_SESSION]
         if self.screen == SCREEN_SPLASH:
             self.screen = self._last_non_splash
-        elif self.screen == SCREEN_USAGE:
-            self.screen = SCREEN_STATUS
         else:
-            self.screen = SCREEN_USAGE
+            idx = non_splash.index(self.screen) if self.screen in non_splash else 0
+            self.screen = non_splash[(idx + 1) % len(non_splash)]
         self._last_non_splash = self.screen
         self.force_full_redraw = True
 
@@ -118,6 +120,7 @@ def keyboard_thread(state: AppState, anim_engine: AnimationEngine, rate_tracker:
         log.info("msvcrt not available (non-Windows), keyboard disabled")
         return
 
+    _SCREEN_NAMES = ["SPLASH", "USAGE", "STATUS", "SESSION"]
     log.info("Keyboard: Space=toggle, Tab=cycle, R=rotate, N=next anim, Q=quit")
     while state.running:
         if msvcrt.kbhit():
@@ -127,10 +130,10 @@ def keyboard_thread(state: AppState, anim_engine: AnimationEngine, rate_tracker:
                 continue
             if key in (b" ", b"\r"):
                 state.toggle_splash()
-                log.info("Screen: %s", ["SPLASH", "USAGE", "STATUS"][state.screen])
+                log.info("Screen: %s", _SCREEN_NAMES[state.screen])
             elif key == b"\t":
                 state.cycle_screen()
-                log.info("Screen: %s", ["SPLASH", "USAGE", "STATUS"][state.screen])
+                log.info("Screen: %s", _SCREEN_NAMES[state.screen])
             elif key in (b"r", b"R"):
                 state.rotate()
                 log.info("Rotation: %d°", state.rotation)
@@ -148,7 +151,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(
         description="Clawdmeter — Claude usage monitor for Turing Smart Screen 3.5\""
     )
-    parser.add_argument("--port", default="COM3", help="Serial port (default: COM3)")
+    parser.add_argument("--port", default="auto", help="Serial port or 'auto' to detect (default: auto)")
     parser.add_argument("--brightness", type=int, default=80, help="Display brightness 0-100")
     parser.add_argument("--poll-interval", type=int, default=60, help="API poll interval in seconds")
     parser.add_argument("--gui", action="store_true", help="Launch GUI with system tray (auto-enabled in .exe)")
@@ -168,15 +171,25 @@ def main() -> None:
         app.run()
         return
 
-    log.info("Clawdmeter starting on %s (brightness=%d%%)", args.port, args.brightness)
+    if args.port.lower() == "auto":
+        log.info("Auto-detecting display...")
+        display = auto_detect_display(brightness=args.brightness)
+        if not display:
+            log.error("No display found. Available ports: %s", ", ".join(list_serial_ports()) or "none")
+            display = TuringDisplay(port="COM3", brightness=args.brightness, auto_connect=False)
+        else:
+            args.port = display.port
+    else:
+        display = TuringDisplay(port=args.port, brightness=args.brightness)
 
-    display = TuringDisplay(port=args.port, brightness=args.brightness)
+    log.info("Clawdmeter starting on %s (brightness=%d%%)", args.port, args.brightness)
     if display.connected:
         display.clear()
 
     renderer = Renderer()
     anim_engine = AnimationEngine(data_dir=theme.ANIM_DATA_DIR)
     rate_tracker = UsageRateTracker()
+    session_monitor = SessionMonitor()
     state = AppState()
 
     poll_t = threading.Thread(
@@ -220,12 +233,15 @@ def main() -> None:
 
             scr_w, scr_h = display.logical_size
             data = state.get_usage()
+            session = session_monitor.poll()
 
             if data.valid:
                 rate_tracker.sample(data.session_pct)
                 if state.screen == SCREEN_SPLASH and anim_engine.should_auto_rotate():
                     anim_engine.pick_for_group(rate_tracker.group())
                     state.force_full_redraw = True
+
+            sparkline = rate_tracker.sparkline()
 
             if state.screen == SCREEN_SPLASH:
                 frame_changed = anim_engine.tick()
@@ -243,7 +259,10 @@ def main() -> None:
                     state.force_full_redraw = False
 
             elif state.screen == SCREEN_USAGE:
-                img = renderer.render_usage(data, scr_w, scr_h)
+                img = renderer.render_usage(
+                    data, scr_w, scr_h, session=session,
+                    sparkline_session=sparkline,
+                )
                 if display.connected:
                     display.send_image(img, 0, 0)
 
@@ -254,6 +273,15 @@ def main() -> None:
                     last_poll_time=state.last_poll_time,
                     data=data if data.valid else None,
                     error=state.error,
+                    width=scr_w, height=scr_h,
+                )
+                if display.connected:
+                    display.send_image(img, 0, 0)
+
+            elif state.screen == SCREEN_SESSION:
+                img = renderer.render_session(
+                    session=session,
+                    data=data if data.valid else None,
                     width=scr_w, height=scr_h,
                 )
                 if display.connected:
