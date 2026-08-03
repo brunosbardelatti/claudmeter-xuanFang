@@ -21,19 +21,31 @@ EXECUCAO
 Antes de executar, feche o Turing Smart Screen Monitor (ele trava a porta COM).
 
 Modo console (terminal):
-    python main.py                                  # padrao: COM3, brilho 80%
-    python main.py --port COM4                      # outra porta serial
+    python main.py                                  # auto-detecta a porta COM
+    python main.py --port COM4                      # porta especifica
+    python main.py --port auto                      # auto-detect explicito
     python main.py --brightness 50                  # brilho 0-100
     python main.py --poll-interval 30               # poll API a cada 30s
     python main.py --port COM3 --brightness 60 --poll-interval 120
 
 Modo GUI (janela + bandeja do sistema):
     python main.py --gui                            # abre janela com tray icon
-    python main.py --gui --port COM4                # GUI com porta diferente
+    python main.py --gui --port COM4                # GUI com porta especifica
 
 Executavel Windows (.exe):
-    Clawdmeter.exe                                  # dois cliques, sem console
+    Clawdmeter.exe                                  # dois cliques, auto-detect
     Clawdmeter.exe --port COM4 --brightness 50      # via atalho com argumentos
+
+
+SELECAO DE PORTA COM
+--------------------
+Por padrao, o app tenta detectar automaticamente o display testando
+todas as portas COM disponiveis com o comando HELLO do protocolo Turing.
+
+Na GUI (.exe), um dropdown permite:
+- Selecionar uma porta especifica da lista
+- Clicar no botao de refresh (circular) para atualizar a lista
+- Escolher "auto" e clicar "Connect" para re-detectar automaticamente
 
 
 MODO GUI / EXECUTAVEL
@@ -120,18 +132,39 @@ Dados de Weekly iguais ao Session
        de sessao. Nao e um bug.
 
 
+DADOS DA SESSAO CLAUDE CODE (opcional)
+---------------------------------------
+O display pode mostrar modelo em uso, custo da sessao e uso do contexto
+da sua sessao ativa do Claude Code. Para ativar:
+
+1. Edite ~/.claude/settings.json e altere a statusLine para:
+
+    "statusLine": {
+      "type": "command",
+      "command": "python C:\\Projetos\\Pessoal\\Claudmeter-xuanfang\\clawdmeter_bridge.py"
+    }
+
+2. Reinicie o Claude Code. A barra de sessao aparece automaticamente na
+   tela Usage mostrando: modelo | $custo | [barra contexto] %
+
+Se a statusLine nao estiver configurada, a tela Usage funciona normalmente
+sem a barra de sessao. Nenhum dado e perdido.
+
+
 ESTRUTURA DOS ARQUIVOS
 ----------------------
-    main.py            Ponto de entrada (console e GUI)
-    gui.py             Janela tkinter + system tray (pystray)
-    display.py         Driver serial Turing Smart Screen
-    renderer.py        Renderizacao Pillow (3 telas)
-    api_poller.py      Leitura do token e polling da API Anthropic
-    animations.py      Engine de animacoes pixel-art
-    usage_rate.py      Tracker de taxa de uso
-    theme.py           Cores, fontes e constantes de layout
-    make_ico.py        Gera clawdmeter.ico a partir do logo
-    clawdmeter.spec    Configuracao do PyInstaller
-    requirements.txt   Dependencias Python
-    assets/            Fontes, logo e icone
-    tools/             Dados das animacoes pixel-art (JSONs)
+    main.py              Ponto de entrada (console e GUI)
+    gui.py               Janela tkinter + system tray (pystray)
+    display.py           Driver serial Turing Smart Screen
+    renderer.py          Renderizacao Pillow (3 telas)
+    api_poller.py        Leitura do token e polling da API Anthropic
+    animations.py        Engine de animacoes pixel-art
+    usage_rate.py        Tracker de taxa de uso
+    session_monitor.py   Leitor de dados da sessao Claude Code
+    clawdmeter_bridge.py Bridge statusLine -> arquivo JSON
+    theme.py             Cores, fontes e constantes de layout
+    make_ico.py          Gera clawdmeter.ico a partir do logo
+    clawdmeter.spec      Configuracao do PyInstaller
+    requirements.txt     Dependencias Python
+    assets/              Fontes, logo e icone
+    tools/               Dados das animacoes pixel-art (JSONs)

@@ -14,6 +14,7 @@ import threading
 import time
 
 import theme
+from version import VERSION
 from animations import AnimationEngine
 from api_poller import UsageData, poll_usage, read_token
 from display import TuringDisplay, auto_detect_display, list_serial_ports
@@ -182,7 +183,7 @@ def main() -> None:
     else:
         display = TuringDisplay(port=args.port, brightness=args.brightness)
 
-    log.info("Clawdmeter starting on %s (brightness=%d%%)", args.port, args.brightness)
+    log.info("Clawdmeter v%s starting on %s (brightness=%d%%)", VERSION, args.port, args.brightness)
     if display.connected:
         display.clear()
 

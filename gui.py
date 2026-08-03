@@ -29,6 +29,7 @@ from PIL import Image as PILImage
 from PIL import ImageTk
 
 import theme
+from version import VERSION
 from animations import AnimationEngine
 from api_poller import UsageData
 from display import TuringDisplay
@@ -105,7 +106,7 @@ class ClawdmeterApp:
 
     def _build_window(self) -> None:
         self.root = tk.Tk()
-        self.root.title("Clawdmeter")
+        self.root.title(f"Clawdmeter v{VERSION}")
         self.root.configure(bg=_DARK_BG)
         self.root.geometry("280x660")
         self.root.resizable(False, False)

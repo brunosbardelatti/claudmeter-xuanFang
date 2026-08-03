@@ -1,0 +1,96 @@
+name: Release
+
+on:
+  push:
+    branches: [master]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Compute next version
+        id: semver
+        shell: pwsh
+        run: |
+          # Get latest semver tag (vX.Y.Z), or start from v0.0.0
+          $latest = git tag --sort=-v:refname |
+                    Where-Object { $_ -match '^v\d+\.\d+\.\d+$' } |
+                    Select-Object -First 1
+          if (-not $latest) { $latest = "v0.0.0" }
+          Write-Host "Latest tag: $latest"
+
+          $v = $latest.TrimStart('v').Split('.')
+          $major = [int]$v[0]; $minor = [int]$v[1]; $patch = [int]$v[2]
+
+          # Collect all commit subjects + bodies since last tag
+          $range = if ($latest -eq "v0.0.0") { "HEAD" } else { "${latest}..HEAD" }
+          $msgs = @(git log $range --format="%s%n%b")
+
+          # Conventional commits: check for breaking -> feat -> patch
+          $bump = "patch"
+          foreach ($line in $msgs) {
+            if ($line -match 'BREAKING[- ]CHANGE' -or $line -match '^[a-z]+(\([^)]*\))?!:') {
+              $bump = "major"; break
+            }
+            if ($line -match '^feat(\([^)]*\))?:' -and $bump -ne "major") {
+              $bump = "minor"
+            }
+          }
+          Write-Host "Bump type: $bump"
+
+          switch ($bump) {
+            "major" { $major++; $minor = 0; $patch = 0 }
+            "minor" { $minor++; $patch = 0 }
+            "patch" { $patch++ }
+          }
+
+          $newVer = "v${major}.${minor}.${patch}"
+          Write-Host "New version: $newVer"
+          "version=$newVer" | Out-File -Append $env:GITHUB_OUTPUT
+
+      - name: Write version.py
+        shell: pwsh
+        run: |
+          $v = "${{ steps.semver.outputs.version }}".TrimStart('v')
+          Set-Content version.py "VERSION = `"$v`""
+
+      - name: Build executable
+        run: |
+          python make_ico.py
+          pyinstaller clawdmeter.spec --noconfirm
+
+      - name: Create git tag
+        shell: pwsh
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          $ver = "${{ steps.semver.outputs.version }}"
+          git tag $ver
+          git push origin $ver
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.semver.outputs.version }}"
+          gh release create $ver dist/Clawdmeter.exe `
+            --title "Clawdmeter $ver" `
+            --generate-notes

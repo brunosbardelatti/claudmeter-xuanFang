@@ -8,6 +8,8 @@ Reference: github.com/mathoudebine/turing-smart-screen-python (RevB variant).
 """
 
 import struct
+import subprocess
+import sys
 import time
 import logging
 
@@ -37,6 +39,65 @@ def _image_to_rgb565_be(image: Image.Image) -> bytes:
     return rgb565.astype(">u2").tobytes()
 
 
+def list_serial_ports() -> list[str]:
+    """Return a list of available serial port names."""
+    from serial.tools.list_ports import comports
+    return sorted(p.device for p in comports())
+
+
+def _probe_port(port: str, timeout: float = 3.0) -> bool:
+    """Probe a single COM port in an isolated subprocess.
+
+    On Windows, serial.Serial() calls CreateFile() which can block the GIL
+    indefinitely for certain port types. Running in a subprocess lets us kill
+    it cleanly after `timeout` seconds.
+    """
+    script = (
+        "import sys, time, serial\n"
+        "try:\n"
+        f"    s = serial.Serial('{port}', 115200, timeout=1, rtscts=True)\n"
+        "    time.sleep(0.1)\n"
+        "    frame = bytearray(10)\n"
+        "    frame[0] = 0xCA; frame[9] = 0xCA\n"
+        "    frame[1:9] = b'HELLO\\x00\\x00\\x00'\n"
+        "    s.write(bytes(frame))\n"
+        "    resp = s.read(10)\n"
+        "    sys.exit(0 if len(resp) == 10 else 1)\n"
+        "except Exception:\n"
+        "    sys.exit(1)\n"
+    )
+    try:
+        result = subprocess.run(
+            [sys.executable, "-c", script],
+            timeout=timeout,
+            capture_output=True,
+        )
+        return result.returncode == 0
+    except subprocess.TimeoutExpired:
+        log.warning("Timed out probing %s (%.0fs) — skipping", port, timeout)
+        return False
+
+
+def auto_detect_display(brightness: int = 80) -> "TuringDisplay | None":
+    """Probe all available COM ports and return a connected TuringDisplay,
+    or None if no display responds to HELLO."""
+    ports = list_serial_ports()
+    if not ports:
+        log.warning("No serial ports found")
+        return None
+    log.info("Auto-detecting display on ports: %s", ", ".join(ports))
+    for port in ports:
+        log.info("Probing %s...", port)
+        if _probe_port(port):
+            log.info("Display found on %s", port)
+            disp = TuringDisplay(port=port, brightness=brightness)
+            if disp.connected:
+                return disp
+            disp.close()
+    log.warning("No display found on any port")
+    return None
+
+
 class TuringDisplay:
     """Driver for the Turing Smart Screen 3.5" (RevB protocol)."""
 
@@ -45,13 +106,14 @@ class TuringDisplay:
     WIDTH = 480
     HEIGHT = 320
 
-    def __init__(self, port: str = "COM3", brightness: int = 80):
+    def __init__(self, port: str = "COM3", brightness: int = 80, auto_connect: bool = True):
         self.port = port
         self._brightness = brightness
         self._ser: serial.Serial | None = None
         self.connected = False
         self.rotation = 0  # 0, 90, 180, 270
-        self._connect()
+        if auto_connect:
+            self._connect()
 
     def _connect(self) -> None:
         try:

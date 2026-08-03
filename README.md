@@ -91,6 +91,27 @@ pyinstaller clawdmeter.spec --noconfirm
 
 Output: `dist/Clawdmeter.exe` (~34 MB, single file, no console).
 
+## Claude Code session data (optional)
+
+The display can show your active Claude Code session's **model**, **cost**, and **context window usage**. To enable this, configure Claude Code's statusLine to use the included bridge script:
+
+Edit `~/.claude/settings.json` and set:
+
+```json
+"statusLine": {
+  "type": "command",
+  "command": "python C:\\path\\to\\Claudmeter-xuanfang\\clawdmeter_bridge.py"
+}
+```
+
+Restart Claude Code. The session bar appears automatically on the Usage screen:
+
+```
+claude-opus-4-6  |  $1.37  |  [█████░░░░░] 52%
+```
+
+If the statusLine is not configured, the Usage screen works normally without the session bar.
+
 ## How it works
 
 The app reads your Claude Code OAuth token from `~/.claude/.credentials.json`, makes a minimal API call to `api.anthropic.com/v1/messages`, and extracts usage data from the rate-limit response headers. The UI is rendered with Pillow and sent to the display as RGB565 pixel data over the Turing Smart Screen serial protocol.
@@ -116,20 +137,22 @@ The XuanFang 3.5" uses the Turing Smart Screen RevB serial protocol:
 ## Project structure
 
 ```
-main.py            Entry point (console and GUI modes)
-gui.py             tkinter window + pystray system tray
-display.py         Turing Smart Screen serial driver
-renderer.py        Pillow-based UI rendering (3 screens)
-api_poller.py      OAuth token reader + Anthropic API polling
-animations.py      Pixel-art animation engine
-usage_rate.py      Usage rate tracker (ring buffer)
-theme.py           Colors, fonts, and layout constants
-make_ico.py        Generates .ico from logo
-clawdmeter.spec    PyInstaller build config
-requirements.txt   Python dependencies
-assets/            Fonts (Styrene, Tiempos, DejaVu Mono), logo, icon
-tools/             Animation data (13 JSON files from claudepix)
-screenshots/       Reference renders of each screen
+main.py              Entry point (console and GUI modes)
+gui.py               tkinter window + pystray system tray
+display.py           Turing Smart Screen serial driver
+renderer.py            Pillow-based UI rendering (3 screens)
+api_poller.py          OAuth token reader + Anthropic API polling
+animations.py          Pixel-art animation engine
+usage_rate.py          Usage rate tracker (ring buffer)
+session_monitor.py     Claude Code session data reader
+clawdmeter_bridge.py   StatusLine bridge (saves session JSON for the app)
+theme.py               Colors, fonts, and layout constants
+make_ico.py            Generates .ico from logo
+clawdmeter.spec        PyInstaller build config
+requirements.txt       Python dependencies
+assets/                Fonts (Styrene, Tiempos, DejaVu Mono), logo, icon
+tools/                 Animation data (13 JSON files from claudepix)
+screenshots/           Reference renders of each screen
 ```
 
 ## Troubleshooting
